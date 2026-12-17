@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>Fox Run</title>
+<meta name="claude:search" content="A cute low-poly 3D endless runner game. An orange fox runs down a brown checkered path under a bright blue sky, switching between three lanes, jumping over spike pads and collecting gold coins, with green grass and low-poly trees on both sides. Similar to Subway Surfers or Temple Run. Play with arrow keys or swipe on a phone.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&family=Prompt:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--sky:#8fd8ff;--card:#fff7e8;--ink:#5b3319;--edge:#e8c99a;--hud:rgba(255,247,232,.92);--accent:#f06a0c;--accent-edge:#b84a08;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--card:#3b2a20;--ink:#ffe8cc;--edge:#241810;--hud:rgba(59,42,32,.92)}}
+:root[data-theme="dark"]{--card:#3b2a20;--ink:#ffe8cc;--edge:#241810;--hud:rgba(59,42,32,.92)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden;touch-action:none;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+body{background:var(--sky);color:var(--ink);font-family:Fredoka,Prompt,system-ui,sans-serif;line-height:1.5}
+[hidden]{display:none!important}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#hud{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;padding:calc(env(safe-area-inset-top,0px) + 12px) 14px 0;pointer-events:none}
+.pill{display:flex;align-items:center;gap:8px;background:var(--hud);color:var(--ink);border-radius:999px;padding:4px 18px;font-size:22px;font-weight:700;box-shadow:0 4px 0 var(--edge)}
+.coin{width:22px;height:22px;border-radius:50%;background:#ffcf2e;border:3px solid #e29a00}
+.ov{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:calc(env(safe-area-inset-top,0px) + 16px) 16px calc(env(safe-area-inset-bottom,0px) + 16px)}
+.card{width:min(100%,380px);background:var(--card);color:var(--ink);border-radius:28px;padding:26px 28px 22px;text-align:center;box-shadow:0 8px 0 var(--edge),0 18px 40px rgba(0,0,0,.2)}
+h1,h2{margin:0;color:var(--accent);font-weight:700;line-height:1.1;text-shadow:0 4px 0 var(--accent-edge)}
+h1{font-size:clamp(46px,13vw,66px)}h2{font-size:clamp(38px,10vw,50px)}
+.card p{margin:6px 0;font-size:15px}
+.sub{font-size:18px!important}
+button{font:inherit;font-size:26px;font-weight:700;color:#fff;background:var(--accent);border:0;border-radius:18px;padding:10px 44px;margin:14px 0 10px;box-shadow:0 6px 0 var(--accent-edge);cursor:pointer;touch-action:manipulation}
+button:active{transform:translateY(4px);box-shadow:0 2px 0 var(--accent-edge)}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.st{display:flex;justify-content:space-between;align-items:center;font-size:21px;padding:7px 4px;border-bottom:2px solid var(--edge)}
+.st b{font-weight:700}
+#nb{font-weight:700;color:var(--accent);font-size:20px!important}
+</style>
+</head>
+<body>
+<div id="hud" hidden><div class="pill"><i class="coin"></i><b id="hc">0</b></div><div class="pill"><b id="hd">0 m</b></div></div>
+<div class="ov" id="menu"><div class="card">
+<h1>Fox Run</h1>
+<p class="sub">วิ่งให้ไกล เก็บเหรียญ หลบแท่นหนาม</p>
+<button id="play">Play</button>
+<p>คีย์บอร์ด: ← → หรือ A D เปลี่ยนเลน, ↑ W Space กระโดด</p>
+<p>มือถือ: ปัดซ้าย ขวา เปลี่ยนเลน ปัดขึ้นเพื่อกระโดด</p>
+</div></div>
+<div class="ov" id="over" hidden><div class="card">
+<h2>Game Over</h2>
+<p id="nb" hidden>New best!</p>
+<div class="st"><span>Coins</span><b id="oc">0</b></div>
+<div class="st"><span>Distance</span><b id="od">0 m</b></div>
+<div class="st"><span>Best</span><b id="ob">0 m</b></div>
+<button id="again">Play Again</button>
+</div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(()=>{
+const SEG=14.4,NS=9,LANE=2.4,SKY=0x8fd8ff,$=id=>document.getElementById(id);
+let rd;try{rd=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});}
+catch(e){$('menu').innerHTML='<div class="card"><p>เบราว์เซอร์นี้ไม่รองรับ WebGL</p></div>';return;}
+rd.setPixelRatio(Math.min(window.devicePixelRatio||1,1.75));
+document.body.prepend(rd.domElement);
+const scene=new THREE.Scene();scene.background=new THREE.Color(SKY);scene.fog=new THREE.Fog(SKY,40,95);
+const cam=new THREE.PerspectiveCamera(58,1,.1,300);
+scene.add(new THREE.AmbientLight(0xffffff,.62));
+const sun=new THREE.DirectionalLight(0xffffff,.5);sun.position.set(-5,10,6);scene.add(sun);
+
+/* geometry helpers */
+const B=(w,h,d)=>new THREE.BoxGeometry(w,h,d),K=(r,h,s)=>new THREE.ConeGeometry(r,h,s),
+Y=(a,b,h,s)=>new THREE.CylinderGeometry(a,b,h,s),I=r=>new THREE.IcosahedronGeometry(r,0);
+function merge(parts){const P=[],C=[];
+for(const[g0,x,y,z,h]of parts){const g=g0.toNonIndexed();g.translate(x,y,z);const p=g.attributes.position.array,c=new THREE.Color(h);
+for(let i=0;i<p.length;i+=3){P.push(p[i],p[i+1],p[i+2]);C.push(c.r,c.g,c.b);}}
+const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));
+g.setAttribute('color',new THREE.Float32BufferAttribute(C,3));g.computeVertexNormals();return g;}
+const mats={},mat=c=>mats[c]||(mats[c]=new THREE.MeshLambertMaterial({color:c}));
+const flat=g=>{g=g.toNonIndexed();g.computeVertexNormals();return g;};
+const part=(g,c,x,y,z,p)=>{const m=new THREE.Mesh(flat(g),mat(c));m.position.set(x,y,z);p.add(m);return m;};
+
+/* shared assets */
+const vc=new THREE.MeshLambertMaterial({vertexColors:true});
+const treeG=merge([[Y(.25,.32,1.2,6),0,.6,0,0x9a6a3a],[K(1.25,2.2,6),0,2.1,0,0x3fbf5a],[K(.95,1.7,6),0,3.2,0,0x57d66e]]);
+const bushG=merge([[I(.8),0,.5,0,0x6fdc6a],[I(.55),.65,.35,.25,0x58c95a]]);
+const sp=[[B(2,.3,1.6),0,.15,0,0x7d8597]];
+for(const x of[-.6,0,.6])for(const z of[-.38,.38])sp.push([K(.2,.6,5),x,.6,z,0xff5470]);
+const padG=merge(sp);
+const coinG=Y(.38,.38,.12,10);coinG.rotateZ(Math.PI/2);
+const coinM=new THREE.MeshLambertMaterial({color:0xffcf2e,emissive:0x6b4a00});
+const cv=document.createElement('canvas');cv.width=cv.height=64;const cx=cv.getContext('2d');
+cx.fillStyle='#c98a4b';cx.fillRect(0,0,64,64);cx.fillStyle='#a9692f';cx.fillRect(0,0,32,32);cx.fillRect(32,32,32,32);
+const tex=new THREE.CanvasTexture(cv);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.repeat.set(1.5,3);
+tex.anisotropy=Math.min(4,rd.capabilities.getMaxAnisotropy());
+const pathG=new THREE.PlaneGeometry(7.2,SEG),pathM=new THREE.MeshLambertMaterial({map:tex});
+const grassG=new THREE.PlaneGeometry(240,SEG),grassM=new THREE.MeshLambertMaterial({color:0x7ed957});
+const curbG=B(.3,.12,SEG),curbM=mat(0xf3e3c3);
+
+/* clouds */
+const cloudG=merge([[I(3),0,0,0,0xffffff],[I(2.3),3.2,-.6,.4,0xf1f9ff],[I(2.5),-3,-.4,-.3,0xf1f9ff]]);
+const cloudM=new THREE.MeshLambertMaterial({vertexColors:true,fog:false});
+const clouds=[];for(let i=0;i<6;i++){const c=new THREE.Mesh(cloudG,cloudM);c.userData={x:-70+i*28+Math.random()*10,y:20+Math.random()*14,z:-80-Math.random()*30};
+c.scale.setScalar(.8+Math.random()*.8);scene.add(c);clouds.push(c);}
+
+/* fox */
+const OR=0xff8a2a,WH=0xfff3e0,DK=0x2b1a12,BR=0x6b3a1c,CR=0xffe2bf;
+const fox=new THREE.Group(),body=new THREE.Group();fox.add(body);
+part(B(.8,.7,1.1),OR,0,.85,0,body);
+part(B(.5,.35,.15),WH,0,.75,-.52,body);
+part(B(.76,.66,.7),OR,0,1.4,-.75,body);
+part(B(.8,.25,.5),WH,0,1.22,-.9,body);
+const sn=part(K(.2,.5,4),CR,0,1.28,-1.3,body);sn.rotation.x=-Math.PI/2;
+part(B(.12,.12,.12),DK,0,1.28,-1.56,body);
+for(const s of[-1,1]){part(B(.1,.14,.06),DK,s*.22,1.5,-1.11,body);part(K(.2,.5,4),OR,s*.26,1.93,-.7,body);part(K(.1,.28,4),DK,s*.26,1.84,-.78,body);}
+const tail=new THREE.Group();tail.position.set(0,1,.55);tail.rotation.x=-.5;body.add(tail);
+part(B(.3,.3,.8),OR,0,0,.4,tail);part(B(.32,.32,.3),WH,0,0,.88,tail);
+const legs=[[-.25,-.38],[.25,-.38],[-.25,.38],[.25,.38]].map(([x,z])=>{const g=new THREE.Group();g.position.set(x,.5,z);part(B(.22,.5,.24),BR,0,-.25,0,g);body.add(g);return g;});
+scene.add(fox);
+const sh=new THREE.Mesh(new THREE.CircleGeometry(.7,12),new THREE.MeshBasicMaterial({color:0,transparent:true,opacity:.22}));
+sh.rotation.x=-Math.PI/2;scene.add(sh);
+
+/* world segments (pooled, recycled) */
+const segs=[];
+for(let i=0;i<NS;i++){const g=new THREE.Group();
+const p=new THREE.Mesh(pathG,pathM);p.rotation.x=-Math.PI/2;g.add(p);
+const gr=new THREE.Mesh(grassG,grassM);gr.rotation.x=-Math.PI/2;gr.position.y=-.04;g.add(gr);
+for(const s of[-1,1]){const c=new THREE.Mesh(curbG,curbM);c.position.set(s*3.75,.06,0);g.add(c);}
+const mk=(n,geo,m)=>Array.from({length:n},()=>{const o=new THREE.Mesh(geo,m);g.add(o);return o;});
+g.trees=mk(5,treeG,vc);g.bush=mk(3,bushG,vc);g.obs=mk(2,padG,vc);g.coins=mk(5,coinG,coinM);
+scene.add(g);segs.push(g);}
+
+let state='menu',speed=11,coins=0,lane=0,vy=0,segN=0,lastD=-1,shown=false,deadT=0,ph=0,T=0,best=0;
+try{best=+localStorage.getItem('foxrun-best')||0;}catch(e){}
+const R=Math.random;
+
+function populate(s){
+segN++;
+s.trees.forEach((t,i)=>{const k=.8+R()*.8;t.position.set((i%2?1:-1)*(6.5+R()*9),0,(R()-.5)*SEG);t.scale.set(k,k*(.85+R()*.4),k);t.rotation.y=R()*6.28;});
+s.bush.forEach((b,i)=>{b.position.set((i%2?1:-1)*(5.2+R()*4),0,(R()-.5)*SEG);b.scale.setScalar(.7+R()*.7);});
+s.obs.forEach(o=>o.visible=false);
+const used=[];let oz=0;
+if(state==='play'&&segN>4&&R()<.92){
+const L=[-1,0,1].sort(()=>R()-.5),n=R()<.6?1:2;oz=[-3,0,3][R()*3|0];
+for(let i=0;i<n;i++){const o=s.obs[i];o.visible=true;o.position.set(L[i]*LANE,0,oz);used.push(L[i]);}}
+const cl=[-1,0,1][R()*3|0],blocked=used.includes(cl);
+s.coins.forEach((c,i)=>{c.visible=true;
+if(blocked){const d=(i-2)/2;c.position.set(cl*LANE,.8+.9*(1-d*d),oz+(i-2)*1.7);}
+else c.position.set(cl*LANE,.85,(i-2)*2.2);});
+}
+function layout(){segN=0;segs.forEach((s,i)=>{s.position.z=SEG-i*SEG;populate(s);});}
+
+/* audio */
+let ac;function sfx(f,d,t='square',v=.05){try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();
+const o=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime;o.type=t;o.frequency.value=f;
+g.gain.setValueAtTime(v,n);g.gain.exponentialRampToValueAtTime(.001,n+d);o.connect(g);g.connect(ac.destination);o.start();o.stop(n+d);}catch(e){}}
+
+/* game flow */
+function reset(){state='play';speed=11;coins=0;lane=0;vy=0;lastD=-1;shown=false;
+fox.position.set(0,0,0);fox.rotation.set(0,0,0);body.rotation.set(0,0,0);layout();
+$('hc').textContent=0;$('hd').textContent='0 m';}
+function start(){reset();$('menu').hidden=true;$('over').hidden=true;$('hud').hidden=false;}
+function die(){state='dead';deadT=0;vy=5;sfx(110,.5,'sawtooth',.09);
+const d=Math.floor(-fox.position.z),nb=d>best;
+if(nb){best=d;try{localStorage.setItem('foxrun-best',d);}catch(e){}}
+$('oc').textContent=coins;$('od').textContent=d+' m';$('ob').textContent=best+' m';$('nb').hidden=!nb;}
+function move(d){if(state==='play')lane=Math.max(-1,Math.min(1,lane+d));}
+function jump(){if(state==='play'&&fox.position.y<=.02){vy=10;sfx(520,.14,'sine');}}
+$('play').onclick=start;$('again').onclick=start;
+
+/* input */
+addEventListener('keydown',e=>{if(e.repeat)return;const k=e.code;
+if(k==='ArrowLeft'||k==='KeyA')move(-1);else if(k==='ArrowRight'||k==='KeyD')move(1);
+else if(k==='ArrowUp'||k==='KeyW'||k==='Space')jump();else return;
+if(state==='play')e.preventDefault();});
+let sx=0,sy=0,tr=false;
+addEventListener('pointerdown',e=>{sx=e.clientX;sy=e.clientY;tr=true;});
+addEventListener('pointermove',e=>{if(!tr)return;const dx=e.clientX-sx,dy=e.clientY-sy;
+if(Math.abs(dx)>28||Math.abs(dy)>28){if(Math.abs(dx)>Math.abs(dy))move(dx>0?1:-1);else if(dy<0)jump();sx=e.clientX;sy=e.clientY;}});
+addEventListener('pointerup',()=>tr=false);addEventListener('pointercancel',()=>tr=false);
+document.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+
+/* resize */
+let camY=4.6,camB=8;
+function rs(){const w=innerWidth,h=innerHeight,a=w/h;rd.setSize(w,h,false);cam.aspect=a;cam.fov=a<.9?70:58;
+cam.updateProjectionMatrix();camY=a<.9?5.8:4.6;camB=a<.9?11:8;}
+addEventListener('resize',rs);rs();
+
+/* main update */
+function update(dt){
+T+=dt;
+if(state==='play')speed=Math.min(26,speed+.1*dt);
+const v=state==='play'?speed:state==='menu'?7:0,f=fox.position;
+f.z-=v*dt;
+const tx=lane*LANE;f.x+=(tx-f.x)*Math.min(1,dt*14);
+vy-=30*dt;f.y+=vy*dt;if(f.y<0){f.y=0;vy=0;}
+if(state!=='dead'){
+const air=f.y>.03;ph+=dt*(5+v*.55);
+legs.forEach((l,i)=>{l.rotation.x=air?(i<2?.8:-.8):Math.sin(ph+(i%3?Math.PI:0))*.9;});
+body.position.y=air?0:Math.abs(Math.sin(ph))*.1;
+tail.rotation.y=Math.sin(ph*.6)*.5;fox.rotation.z=(f.x-tx)*.1;
+}else{deadT+=dt;body.rotation.z=Math.min(1.5,deadT*7);
+if(deadT>.9&&!shown){shown=true;$('over').hidden=false;$('hud').hidden=true;$('again').focus();}}
+cam.position.set(f.x*.5,camY,f.z+camB);cam.lookAt(f.x*.3,1.2,f.z-6);
+sh.position.set(f.x,.03,f.z);sh.scale.setScalar(Math.max(.4,1-f.y*.25));
+clouds.forEach((c,i)=>c.position.set(c.userData.x+Math.sin(T*.1+i)*6,c.userData.y,f.z+c.userData.z));
+for(const s of segs){
+if(s.position.z>f.z+SEG*1.5){s.position.z-=NS*SEG;populate(s);}
+const sz=s.position.z;
+for(const c of s.coins){if(!c.visible)continue;c.rotation.y=T*3;
+if(state==='play'&&Math.abs(sz+c.position.z-f.z)<.9&&Math.abs(c.position.x-f.x)<.9&&Math.abs(c.position.y-(f.y+.9))<.7){
+c.visible=false;coins++;$('hc').textContent=coins;sfx(988,.1);}}
+if(state==='play')for(const o of s.obs){if(!o.visible)continue;
+if(Math.abs(sz+o.position.z-f.z)<1&&Math.abs(o.position.x-f.x)<.95&&f.y<.7){die();break;}}
+}
+const d=Math.floor(-f.z);if(state==='play'&&d!==lastD){lastD=d;$('hd').textContent=d+' m';}
+}
+layout();
+let last=performance.now();
+function loop(now){requestAnimationFrame(loop);const dt=Math.min((now-last)/1000,.05);last=now;update(dt);rd.render(scene,cam);}
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
